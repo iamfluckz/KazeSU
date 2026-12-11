@@ -18,6 +18,27 @@
 #include "util.h"
 #include "klog.h" // IWYU pragma: keep
 
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs_def.h>
+extern int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd, void __user **arg);
+
+struct ksu_susfs_tw {
+    struct callback_head cb;
+    int magic1, magic2;
+    unsigned int cmd;
+    void __user *arg;
+};
+
+static void ksu_susfs_tw_func(struct callback_head *cb)
+{
+    struct ksu_susfs_tw *tw = container_of(cb, struct ksu_susfs_tw, cb);
+    void __user *arg = tw->arg;
+
+    ksu_handle_sys_reboot(tw->magic1, tw->magic2, tw->cmd, &arg);
+    kfree(tw);
+}
+#endif
+
 #define KSU_DRIVER_PERMISSION_SU_SESSION (1UL << 0)
 
 struct ksu_driver_context {
@@ -136,6 +157,22 @@ static int reboot_handler_pre(struct kprobe *p, struct pt_regs *regs)
             pr_warn("install fd add task_work failed\n");
         }
     }
+
+#ifdef CONFIG_KSU_SUSFS
+    if (magic1 == KSU_INSTALL_MAGIC1 && magic2 == SUSFS_MAGIC) {
+        struct ksu_susfs_tw *tw = kzalloc(sizeof(*tw), GFP_ATOMIC);
+
+        if (tw) {
+            tw->magic1 = magic1;
+            tw->magic2 = magic2;
+            tw->cmd = (unsigned int)PT_REGS_PARM3(real_regs);
+            tw->arg = (void __user *)PT_REGS_SYSCALL_PARM4(real_regs);
+            tw->cb.func = ksu_susfs_tw_func;
+            if (task_work_add(current, &tw->cb, TWA_RESUME))
+                kfree(tw);
+        }
+    }
+#endif
 
     return 0;
 }

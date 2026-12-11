@@ -22,9 +22,6 @@
 #include <linux/susfs.h>
 #include <linux/susfs_def.h>
 
-/* reboot(2) magic #1, shared with the ksud userspace tool. */
-#define KSU_INSTALL_MAGIC1 0xDEADBEEF
-
 /* KazeSU's su domain is KERNEL_SU_CONTEXT (selinux.h). The rest are stock. */
 #define SUSFS_INIT_DOMAIN "u:r:init:s0"
 #define SUSFS_ZYGOTE_DOMAIN "u:r:zygote:s0"
@@ -37,8 +34,11 @@ u32 susfs_zygote_sid __read_mostly = 0;
 u32 susfs_zygote_next_sid __read_mostly = 0;
 u32 susfs_priv_app_sid __read_mostly = 0;
 
-/* Set by the SELinux-hide feature; declared extern in selinuxfs.c. */
-DEFINE_STATIC_KEY_FALSE(fake_status_initialize_key);
+/*
+ * fake_status / fake_status_initialize_key / initialize_fake_status are defined
+ * by KazeSU's own SELinux-hide feature (feature/selinux_hide.c) and un-static'd
+ * there so the susfs selinuxfs.c hunks can reference them. Nothing to define here.
+ */
 
 static void susfs_bridge_set_sid(const char *secctx_name, u32 *out_sid)
 {
@@ -103,20 +103,19 @@ void susfs_set_batch_sid(void)
 }
 
 /*
- * The ksu_susfs tool talks to the kernel through reboot(2) with magic1 set to
- * KSU_INSTALL_MAGIC1 and magic2 set to SUSFS_MAGIC. kernel/reboot.c calls this
- * first; a non-zero return means "not ours, run the real reboot", so KazeSU's
- * own reboot-based supercalls (handled by its kprobe) keep working untouched.
- * The susfs rules and SIDs are initialised lazily here, after boot and policy
- * load, the first time the tool issues a command.
+ * The ksu_susfs tool talks to the kernel through reboot(2) with magic2 set to
+ * SUSFS_MAGIC. We do NOT patch kernel/reboot.c (KazeSU removed that source
+ * hook); instead KazeSU's existing reboot-syscall kprobe recognises the susfs
+ * magic and defers to this handler via task_work, so it runs in a sleepable
+ * context with the caller's user memory mapped. The susfs rules and SIDs are
+ * initialised lazily here, the first time the tool issues a command.
  */
 int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 			  void __user **arg)
 {
 	static bool initialised;
 
-	if (magic1 != KSU_INSTALL_MAGIC1)
-		return -EINVAL;
+	(void)magic1;
 
 	if (magic2 != SUSFS_MAGIC || current_uid().val != 0)
 		return -EINVAL;
