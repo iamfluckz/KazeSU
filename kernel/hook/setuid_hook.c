@@ -20,6 +20,9 @@
 #include "supercall/supercall.h"
 #include "hook/tp_marker.h"
 #include "feature/kernel_umount.h"
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs_def.h>
+#endif
 #include "feature/mount_hide.h"
 
 int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
@@ -45,6 +48,10 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
         ksu_set_task_tracepoint_flag(current);
     } else {
         ksu_clear_task_tracepoint_flag_if_needed(current);
+#ifdef CONFIG_KSU_SUSFS_SUS_MAP
+        if ((current_uid().val % 100000) >= 10000)
+            susfs_set_current_proc_umounted();
+#endif
     }
 
     // Handle kernel umount
