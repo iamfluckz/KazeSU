@@ -118,7 +118,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, unsigned
         return false;
 
     if (certificate_size != expected_size) {
-        pr_info("cert size mismatch: %u, expected: %u\n", certificate_size, expected_size);
+        pr_debug("cert size mismatch: %u, expected: %u\n", certificate_size, expected_size);
         return false;
     }
 
@@ -159,7 +159,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, unsigned
     return strcmp(expected_sha256, hash_str) == 0;
 }
 
-static __always_inline bool check_v2_signature(char *path, unsigned expected_size, const char *expected_sha256)
+static bool check_v2_signature(char *path, unsigned expected_size, const char *expected_sha256, bool *opened)
 {
     unsigned char buffer[0x10] = { 0 };
     u32 cd_offset, cd_size;
@@ -177,6 +177,8 @@ static __always_inline bool check_v2_signature(char *path, unsigned expected_siz
         pr_err("open %s error.\n", path);
         return false;
     }
+    if (opened)
+        *opened = true;
 
     file_size = generic_file_llseek(fp, 0, SEEK_END);
     if (file_size < 0)
@@ -342,10 +344,16 @@ int get_pkg_from_apk_dir_path(char *pkg, const char *path)
 
 bool is_manager_apk(char *path)
 {
-    return check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH);
+    return check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH, NULL);
+}
+
+bool ksu_check_manager_apk(char *path, bool *opened)
+{
+    *opened = false;
+    return check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH, opened);
 }
 
 bool ksu_check_apk_signature(char *path, unsigned int size, const char *hash)
 {
-    return check_v2_signature(path, size, hash);
+    return check_v2_signature(path, size, hash, NULL);
 }
