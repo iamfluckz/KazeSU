@@ -446,9 +446,15 @@ static bool add_xperm_rule(struct policydb *db, const char *s, const char *t, co
 
     if (range) {
         if (strchr(range, '-')) {
-            sscanf(range, "%hx-%hx", &low, &high);
+            if (sscanf(range, "%hx-%hx", &low, &high) != 2) {
+                pr_warn("invalid xperm range %s\n", range);
+                return false;
+            }
         } else {
-            sscanf(range, "%hx", &low);
+            if (sscanf(range, "%hx", &low) != 1) {
+                pr_warn("invalid xperm %s\n", range);
+                return false;
+            }
             high = low;
         }
     } else {
@@ -597,6 +603,17 @@ static bool add_filename_trans(struct policydb *db, const char *s, const char *t
             pr_err("add_filename_trans: alloc filename_trans_datum failed\n");
             goto out;
         }
+        trans->otype = def->value;
+
+        /* The key exists with other types: add ours to the end of its list. */
+        if (last) {
+            if (ebitmap_set_bit(&trans->stypes, src->value - 1, 1))
+                goto free_trans;
+            last->next = trans;
+            db->compat_filename_trans_count++;
+            return true;
+        }
+
         new_key = (struct filename_trans_key *)kzalloc(sizeof(*new_key), GFP_KERNEL);
         if (!new_key) {
             pr_err("add_filename_trans: alloc filename_trans_key failed\n");
@@ -608,8 +625,6 @@ static bool add_filename_trans(struct policydb *db, const char *s, const char *t
             pr_err("add_filename_trans: kstrdup name failed\n");
             goto free_key;
         }
-        trans->next = last;
-        trans->otype = def->value;
         rc = hashtab_insert(&db->filename_trans, new_key, trans, filenametr_key_params);
         if (rc) {
             pr_err("add_filename_trans: hashtab_insert failed: %d\n", rc);
@@ -668,7 +683,8 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
         return true;
     }
 
-    u32 value = ++db->p_types.nprim;
+    /* nprim only moves once the type is complete */
+    u32 value = db->p_types.nprim + 1;
     type = (struct type_datum *)kzalloc(sizeof(struct type_datum), GFP_KERNEL);
     if (!type) {
         pr_err("add_type: alloc type_datum failed.\n");
@@ -682,12 +698,7 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
     char *key = kstrdup(type_name, GFP_KERNEL);
     if (!key) {
         pr_err("add_type: alloc key failed.\n");
-        return false;
-    }
-
-    if (symtab_insert(&db->p_types, key, type)) {
-        pr_err("add_type: insert symtab failed.\n");
-        return false;
+        goto free_type;
     }
 
     struct ebitmap *new_type_attr_map_array =
@@ -695,32 +706,38 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
 
     if (!new_type_attr_map_array) {
         pr_err("add_type: alloc type_attr_map_array failed\n");
-        return false;
+        goto free_key;
     }
+    /* The old array is gone, so store each new one before the next can fail. */
+    db->type_attr_map_array = new_type_attr_map_array;
 
     struct type_datum **new_type_val_to_struct = ksu_kvrealloc(
         db->type_val_to_struct, sizeof(*db->type_val_to_struct) * value, sizeof(*db->type_val_to_struct) * (value - 1));
 
     if (!new_type_val_to_struct) {
         pr_err("add_type: alloc type_val_to_struct failed\n");
-        return false;
+        goto free_key;
     }
+    db->type_val_to_struct = new_type_val_to_struct;
 
     char **new_val_to_name_types =
         ksu_kvrealloc(db->sym_val_to_name[SYM_TYPES], sizeof(char *) * value, sizeof(char *) * (value - 1));
     if (!new_val_to_name_types) {
         pr_err("add_type: alloc val_to_name failed\n");
-        return false;
+        goto free_key;
     }
+    db->sym_val_to_name[SYM_TYPES] = new_val_to_name_types;
 
-    db->type_attr_map_array = new_type_attr_map_array;
+    if (symtab_insert(&db->p_types, key, type)) {
+        pr_err("add_type: insert symtab failed.\n");
+        goto free_key;
+    }
+    db->p_types.nprim = value;
+
     ebitmap_init(&db->type_attr_map_array[value - 1]);
     ebitmap_set_bit(&db->type_attr_map_array[value - 1], value - 1, 1);
 
-    db->type_val_to_struct = new_type_val_to_struct;
     db->type_val_to_struct[value - 1] = type;
-
-    db->sym_val_to_name[SYM_TYPES] = new_val_to_name_types;
     db->sym_val_to_name[SYM_TYPES][value - 1] = key;
 
     int i;
@@ -729,6 +746,12 @@ static bool add_type(struct policydb *db, const char *type_name, bool attr)
     }
 
     return true;
+
+free_key:
+    kfree(key);
+free_type:
+    kfree(type);
+    return false;
 }
 
 static bool set_type_state(struct policydb *db, const char *type_name, bool permissive)
