@@ -28,7 +28,8 @@ bool ksu_dynamic_manager_package_registered(const char *package);
 bool ksu_dynamic_manager_verify_apk(char *path, const char *package,
                                     uid_t uid);
 int ksu_dynamic_manager_uid_for_package(const char *package, uid_t *uid);
-void ksu_dynamic_manager_reset_verification(void);
+void ksu_dynamic_manager_scan_begin(void);
+void ksu_dynamic_manager_scan_end(void);
 void ksu_dynamic_manager_load(void);
 int ksu_dynamic_manager_set(struct ksu_manager_cmd *cmd);
 int ksu_dynamic_manager_get(struct ksu_manager_cmd *cmd);

@@ -49,7 +49,10 @@ static DEFINE_RWLOCK(dynamic_manager_lock);
 static DEFINE_MUTEX(dynamic_manager_update_lock);
 bool dynamic_manager_enabled = false;
 static struct ksu_manager_entry dynamic_managers[KSU_MAX_DYNAMIC_MANAGERS];
+/* The installed APK of this entry has the registered certificate. */
 static bool dynamic_manager_verified[KSU_MAX_DYNAMIC_MANAGERS];
+/* This entry was checked by the running /data/app scan. */
+static bool dynamic_manager_seen[KSU_MAX_DYNAMIC_MANAGERS];
 static __u32 dynamic_manager_count;
 
 bool ksu_manager_enabled(void)
@@ -99,6 +102,7 @@ static void clear_managers_locked(void)
 {
     memset(dynamic_managers, 0, sizeof(dynamic_managers));
     memset(dynamic_manager_verified, 0, sizeof(dynamic_manager_verified));
+    memset(dynamic_manager_seen, 0, sizeof(dynamic_manager_seen));
     dynamic_manager_count = 0;
 }
 
@@ -121,7 +125,7 @@ bool ksu_manager_package_authorized(const char *package, uid_t uid)
     return found;
 }
 
-bool ksu_dynamic_manager_uid_registered(uid_t uid)
+static bool dynamic_manager_uid_verified(uid_t uid)
 {
     unsigned int i;
     bool found = false;
@@ -129,7 +133,7 @@ bool ksu_dynamic_manager_uid_registered(uid_t uid)
 
     read_lock(&dynamic_manager_lock);
     for (i = 0; i < dynamic_manager_count; ++i) {
-        if (dynamic_managers[i].uid == appid) {
+        if (dynamic_manager_verified[i] && dynamic_managers[i].uid == appid) {
             found = true;
             break;
         }
@@ -151,7 +155,7 @@ bool ksu_manager_uid_authorized(uid_t uid)
      */
     if (ksu_signature_manager_contains(uid))
         return true;
-    return ksu_manager_enabled() && ksu_dynamic_manager_uid_registered(uid);
+    return ksu_manager_enabled() && dynamic_manager_uid_verified(uid);
 }
 
 void ksu_dynamic_manager_load(void)
@@ -232,6 +236,7 @@ int ksu_dynamic_manager_set(struct ksu_manager_cmd *cmd)
         if (i >= 0) {
             dynamic_managers[i] = entry;
             dynamic_manager_verified[i] = false;
+            dynamic_manager_seen[i] = false;
             break;
         }
         if (dynamic_manager_count == KSU_MAX_DYNAMIC_MANAGERS) {
@@ -240,6 +245,7 @@ int ksu_dynamic_manager_set(struct ksu_manager_cmd *cmd)
         }
         dynamic_managers[dynamic_manager_count++] = entry;
         dynamic_manager_verified[dynamic_manager_count - 1] = false;
+        dynamic_manager_seen[dynamic_manager_count - 1] = false;
         break;
     case KSU_MANAGER_REMOVE:
         if (strnlen(cmd->package, sizeof(cmd->package)) >= sizeof(cmd->package) || !package_valid(cmd->package)) {
@@ -255,6 +261,7 @@ int ksu_dynamic_manager_set(struct ksu_manager_cmd *cmd)
             --dynamic_manager_count;
             dynamic_managers[i] = dynamic_managers[dynamic_manager_count];
             dynamic_manager_verified[i] = dynamic_manager_verified[dynamic_manager_count];
+            dynamic_manager_seen[i] = dynamic_manager_seen[dynamic_manager_count];
             memset(&dynamic_managers[dynamic_manager_count], 0, sizeof(dynamic_managers[0]));
             dynamic_manager_verified[dynamic_manager_count] = false;
         }
@@ -305,10 +312,27 @@ bool ksu_dynamic_manager_match(const char *package, unsigned int size, const cha
     return found;
 }
 
-void ksu_dynamic_manager_reset_verification(void)
+/*
+ * A scan of /data/app runs between these two. Verdicts from the last scan stay
+ * valid while it runs, so a manager that is in use is not locked out. An entry
+ * the scan did not come across is no longer installed and loses its verdict.
+ */
+void ksu_dynamic_manager_scan_begin(void)
 {
     write_lock(&dynamic_manager_lock);
-    memset(dynamic_manager_verified, 0, sizeof(dynamic_manager_verified));
+    memset(dynamic_manager_seen, 0, sizeof(dynamic_manager_seen));
+    write_unlock(&dynamic_manager_lock);
+}
+
+void ksu_dynamic_manager_scan_end(void)
+{
+    unsigned int i;
+
+    write_lock(&dynamic_manager_lock);
+    for (i = 0; i < dynamic_manager_count; ++i) {
+        if (!dynamic_manager_seen[i])
+            dynamic_manager_verified[i] = false;
+    }
     write_unlock(&dynamic_manager_lock);
 }
 
@@ -344,6 +368,7 @@ bool ksu_dynamic_manager_verify_apk(char *path, const char *package, uid_t uid)
     struct ksu_manager_entry entry = {};
     unsigned int i;
     bool found = false;
+    bool valid;
 
     read_lock(&dynamic_manager_lock);
     for (i = 0; i < dynamic_manager_count; ++i) {
@@ -354,18 +379,22 @@ bool ksu_dynamic_manager_verify_apk(char *path, const char *package, uid_t uid)
         }
     }
     read_unlock(&dynamic_manager_lock);
-    if (!found || !ksu_check_apk_signature(path, entry.cert_size, entry.hash))
+    if (!found)
         return false;
+    valid = ksu_check_apk_signature(path, entry.cert_size, entry.hash);
+    if (!valid)
+        pr_warn("dynamic manager %s: signature does not match, not authorized\n", package);
 
     write_lock(&dynamic_manager_lock);
     for (i = 0; i < dynamic_manager_count; ++i) {
         if (!memcmp(&dynamic_managers[i], &entry, sizeof(entry))) {
-            dynamic_manager_verified[i] = true;
+            dynamic_manager_verified[i] = valid;
+            dynamic_manager_seen[i] = true;
             break;
         }
     }
     write_unlock(&dynamic_manager_lock);
-    return true;
+    return valid;
 }
 
 int ksu_extension_dynamic_manager_get(u32 id, u64 *value)
