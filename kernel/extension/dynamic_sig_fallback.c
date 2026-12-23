@@ -40,6 +40,7 @@
 #include "uapi/app_profile.h"
 #include "manager/apk_sign.h"
 #include "manager/manager_identity.h"
+#include "dynamic_manager.h"
 #include "dynamic_sig_fallback.h"
 
 #define DATA_PATH_LEN 384 // 384 is enough for /data/app/<package>/base.apk
@@ -134,6 +135,19 @@ static bool fb_crown_by_pkg(const char *pkg, struct list_head *uid_data)
     return false;
 }
 
+/* Check a registered dynamic manager against the certificate it was added with. */
+static void fb_verify_dynamic(char *apk, const char *pkg, struct list_head *uid_data)
+{
+    struct uid_data *np;
+
+    list_for_each_entry (np, uid_data, list) {
+        if (strncmp(np->package, pkg, KSU_MAX_PACKAGE_NAME) == 0) {
+            ksu_dynamic_manager_verify_apk(apk, pkg, np->uid);
+            return;
+        }
+    }
+}
+
 static bool fb_crown_by_signature(struct list_head *uid_data)
 {
     struct list_head data_path_list;
@@ -148,10 +162,13 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
     strscpy(root.dirpath, SIG_FALLBACK_ROOT, DATA_PATH_LEN);
     root.depth = SIG_FALLBACK_DEPTH;
     list_add_tail(&root.list, &data_path_list);
+    ksu_dynamic_manager_scan_begin();
 
     for (i = SIG_FALLBACK_DEPTH; i >= 0; i--) {
         list_for_each_entry_safe (pos, n, &data_path_list, list) {
             char candidate_path[DATA_PATH_LEN] = {};
+            char pkg[KSU_MAX_PACKAGE_NAME];
+            bool has_pkg;
             struct fb_dir_ctx ctx = {
                 .ctx.actor = fb_actor,
                 .path_list = &data_path_list,
@@ -190,6 +207,10 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
             if (!candidate_path[0])
                 goto skip_iterate;
 
+            has_pkg = get_pkg_from_apk_dir_path(pkg, pos->dirpath) >= 0;
+            if (has_pkg && ksu_dynamic_manager_package_registered(pkg))
+                fb_verify_dynamic(candidate_path, pkg, uid_data);
+
             if (!is_manager_apk(candidate_path)) {
                 pr_info("sig_fallback: %s is not a manager apk\n", candidate_path);
                 goto skip_iterate;
@@ -197,12 +218,8 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
 
             pr_info("sig_fallback: signed apk found at %s\n", candidate_path);
 
-            {
-                char pkg[KSU_MAX_PACKAGE_NAME];
-
-                if (get_pkg_from_apk_dir_path(pkg, pos->dirpath) >= 0 && fb_crown_by_pkg(pkg, uid_data))
-                    crowned = true;
-            }
+            if (has_pkg && fb_crown_by_pkg(pkg, uid_data))
+                crowned = true;
 
         skip_iterate:
             list_del(&pos->list);
@@ -210,6 +227,8 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
                 kfree(pos);
         }
     }
+
+    ksu_dynamic_manager_scan_end();
 
     if (crowned)
         pr_info("sig_fallback: crowned manager(s) by signature\n");
