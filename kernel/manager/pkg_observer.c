@@ -149,16 +149,26 @@ int ksu_observer_init(void)
 #else
     g = fsnotify_alloc_group(&ksu_ops);
 #endif
-    if (IS_ERR(g))
-        return PTR_ERR(g);
+    if (IS_ERR(g)) {
+        ret = PTR_ERR(g);
+        g = NULL;
+        return ret;
+    }
 
     ret = watch_one_dir(&g_watch);
+    if (ret) {
+        fsnotify_put_group(g);
+        g = NULL;
+        return ret;
+    }
     pr_info("observer init done\n");
     return 0;
 }
 
 void __exit ksu_observer_exit(void)
 {
+    if (!g)
+        return;
     unwatch_one_dir(&g_watch);
     fsnotify_put_group(g);
     pr_info("observer exit done\n");

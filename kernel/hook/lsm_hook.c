@@ -274,7 +274,7 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
     hook->entry = selected_entry;
     hook->scall = selected_scall;
     hook->original = selected_origin;
-    pr_info("lsm_hook: patched %s hook slot %px from %px to %px\n", hook->head_name ?: "unknown", selected_slot,
+    pr_info("lsm_hook: patched %s hook slot %p from %p to %p\n", hook->head_name ?: "unknown", selected_slot,
             selected_origin, hook->replacement);
 #else
     heads_addr = find_kernel_symbol_exact("security_hook_heads");
@@ -381,7 +381,7 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
 
     hook->entry = selected_entry;
     hook->original = selected_origin;
-    pr_info("lsm_hook: patched %s hook slot %px from %px to %px\n", hook->head_name ?: "unknown", selected_slot,
+    pr_info("lsm_hook: patched %s hook slot %p from %p to %p\n", hook->head_name ?: "unknown", selected_slot,
             selected_origin, hook->replacement);
 #endif
     goto out_unlock;
@@ -434,7 +434,7 @@ void ksu_lsm_unhook(struct ksu_lsm_hook *hook)
 #endif
 
     synchronize_rcu();
-    pr_info("lsm_hook: restored %s hook slot %px to %px\n", hook->head_name ?: "unknown", slot, hook->original);
+    pr_info("lsm_hook: restored %s hook slot %p to %p\n", hook->head_name ?: "unknown", slot, hook->original);
     ksu_lsm_hook_untrack(hook);
     hook->entry = NULL;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
