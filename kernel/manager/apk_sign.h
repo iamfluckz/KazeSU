@@ -5,6 +5,8 @@
 #include <linux/types.h>
 
 bool is_manager_apk(char *path);
+/* Like is_manager_apk(), *opened tells a verdict from an APK that could not be opened. */
+bool ksu_check_manager_apk(char *path, bool *opened);
 bool ksu_check_apk_signature(char *path, unsigned int size, const char *hash);
 int get_pkg_from_apk_dir_path(char *pkg, const char *path);
 

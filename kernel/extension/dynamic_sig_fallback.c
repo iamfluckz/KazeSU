@@ -13,10 +13,14 @@
  * indirect branch with a real default target and an uninstalled fallback can
  * never deref NULL.
  *
- * The scanner is deliberately self-contained: its own dir_context, its own
- * path list, and it caches nothing. It is an independent pass over /data/app
- * and must not touch track_throne()'s cached_manager_apk_path or its
- * KSU_PACKAGE_NAME bookkeeping.
+ * The scanner is deliberately self-contained: its own dir_context and its own
+ * path list. It is an independent pass over /data/app and must not touch
+ * track_throne()'s cached_manager_apk_path or its KSU_PACKAGE_NAME
+ * bookkeeping.
+ *
+ * It remembers which APKs are not signed by us, so an app install does not
+ * read every installed APK again. Only that verdict is kept, a manager is
+ * verified on every scan.
  *
  * Security note: the s_magic pinning below is load-bearing, not an
  * optimisation. Without it an attacker able to bind-mount a filesystem
@@ -27,6 +31,7 @@
 #include <linux/dcache.h>
 #include <linux/err.h>
 #include <linux/fs.h>
+#include <linux/hashtable.h>
 #include <linux/list.h>
 #include <linux/module.h>
 #include <linux/namei.h>
@@ -74,6 +79,76 @@ struct fb_dir_ctx {
     char *candidate_path;
     int depth;
 };
+
+/* An APK known not to be a manager. Protected by throne_tracker_mutex. */
+struct fb_foreign {
+    struct hlist_node node;
+    unsigned long ino;
+    loff_t size;
+    struct timespec64 ctime;
+    unsigned int scan;
+};
+
+static DEFINE_HASHTABLE(fb_foreign_apks, 7);
+static unsigned int fb_scan;
+
+static bool fb_apk_id(const char *apk, struct fb_foreign *id)
+{
+    struct path path;
+    struct kstat stat;
+    int err;
+
+    if (kern_path(apk, 0, &path))
+        return false;
+    err = vfs_getattr_nosec(&path, &stat, STATX_BASIC_STATS, AT_STATX_SYNC_AS_STAT);
+    path_put(&path);
+    if (err)
+        return false;
+
+    id->ino = stat.ino;
+    id->size = stat.size;
+    id->ctime = stat.ctime;
+    return true;
+}
+
+static bool fb_is_foreign(const struct fb_foreign *id)
+{
+    struct fb_foreign *f;
+
+    hash_for_each_possible (fb_foreign_apks, f, node, id->ino) {
+        if (f->ino == id->ino && f->size == id->size && timespec64_equal(&f->ctime, &id->ctime)) {
+            f->scan = fb_scan;
+            return true;
+        }
+    }
+    return false;
+}
+
+static void fb_add_foreign(const struct fb_foreign *id)
+{
+    struct fb_foreign *f = kmalloc(sizeof(*f), GFP_KERNEL);
+
+    if (!f)
+        return;
+    *f = *id;
+    f->scan = fb_scan;
+    hash_add(fb_foreign_apks, &f->node, f->ino);
+}
+
+/* Forget the APKs this scan did not come across. */
+static void fb_prune_foreign(void)
+{
+    struct fb_foreign *f;
+    struct hlist_node *tmp;
+    int bkt;
+
+    hash_for_each_safe (fb_foreign_apks, bkt, tmp, f, node) {
+        if (f->scan != fb_scan) {
+            hash_del(&f->node);
+            kfree(f);
+        }
+    }
+}
 
 static FILLDIR_RETURN_TYPE fb_actor(struct dir_context *ctx, const char *name, int namelen, loff_t off, u64 ino,
                                     unsigned int d_type)
@@ -163,12 +238,14 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
     root.depth = SIG_FALLBACK_DEPTH;
     list_add_tail(&root.list, &data_path_list);
     ksu_dynamic_manager_scan_begin();
+    fb_scan++;
 
     for (i = SIG_FALLBACK_DEPTH; i >= 0; i--) {
         list_for_each_entry_safe (pos, n, &data_path_list, list) {
             char candidate_path[DATA_PATH_LEN] = {};
             char pkg[KSU_MAX_PACKAGE_NAME];
-            bool has_pkg;
+            struct fb_foreign id;
+            bool has_pkg, has_id, opened;
             struct fb_dir_ctx ctx = {
                 .ctx.actor = fb_actor,
                 .path_list = &data_path_list,
@@ -211,8 +288,13 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
             if (has_pkg && ksu_dynamic_manager_package_registered(pkg))
                 fb_verify_dynamic(candidate_path, pkg, uid_data);
 
-            if (!is_manager_apk(candidate_path)) {
-                pr_info("sig_fallback: %s is not a manager apk\n", candidate_path);
+            has_id = fb_apk_id(candidate_path, &id);
+            if (has_id && fb_is_foreign(&id))
+                goto skip_iterate;
+
+            if (!ksu_check_manager_apk(candidate_path, &opened)) {
+                if (has_id && opened)
+                    fb_add_foreign(&id);
                 goto skip_iterate;
             }
 
@@ -228,6 +310,7 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
         }
     }
 
+    fb_prune_foreign();
     ksu_dynamic_manager_scan_end();
 
     if (crowned)
