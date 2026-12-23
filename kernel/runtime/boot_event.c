@@ -21,6 +21,7 @@ bool ksu_boot_completed __read_mostly = false;
 void on_post_fs_data(void)
 {
     static bool done = false;
+    int ret;
 
     if (done) {
         pr_info("on_post_fs_data already done\n");
@@ -33,7 +34,9 @@ void on_post_fs_data(void)
     ksu_load_allow_list();
     ksu_dynamic_manager_load();
     ksu_stealth_load();
-    ksu_observer_init();
+    ret = ksu_observer_init();
+    if (ret)
+        pr_err("no packages.list observer, managers will not be found: %d\n", ret);
     // Sanity check for safe mode only needs early-boot input samples.
     ksu_stop_input_hook_runtime();
     ksu_selinux_hide_handle_post_fs_data();

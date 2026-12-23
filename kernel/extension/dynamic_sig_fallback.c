@@ -341,7 +341,7 @@ int ksu_sig_fallback_register(ksu_sig_fallback_fn fn)
 
     WRITE_ONCE(ksu_sig_fallback_current, fn);
     static_branch_enable(&ksu_sig_fallback_key);
-    pr_info("sig_fallback: registered %px\n", (void *)fn);
+    pr_info("sig_fallback: registered %p\n", (void *)fn);
     return 0;
 }
 
