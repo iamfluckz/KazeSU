@@ -32,6 +32,9 @@
 #include "infra/symbol_resolver.h"
 #include "preinit/preinit.h"
 #include "extension/extension.h"
+#ifdef CONFIG_KSU_SUSFS
+#include <linux/susfs.h>
+#endif
 
 #if defined(__x86_64__) && !defined(CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER)
 #include <asm/cpufeature.h>
@@ -159,6 +162,10 @@ int __init kernelsu_init(void)
     if (spoof_release || spoof_version) {
         ksu_spoof_version(spoof_release, spoof_version);
     }
+
+#ifdef CONFIG_KSU_SUSFS
+    susfs_init();
+#endif
 
     ksu_syscall_hook_init();
 

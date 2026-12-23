@@ -22,8 +22,37 @@
 #include "feature/kernel_umount.h"
 #ifdef CONFIG_KSU_SUSFS
 #include <linux/susfs_def.h>
+#include <linux/workqueue.h>
+#include "selinux/selinux.h"
 #endif
 #include "feature/mount_hide.h"
+
+#ifdef CONFIG_KSU_SUSFS
+extern struct work_struct susfs_extra_works;
+
+/*
+ * Mark the processes susfs hides things from: isolated ones, and apps started
+ * by zygote whose profile asks for umount. An su app that switches to an app
+ * uid is not a zygote child and keeps the real view.
+ *
+ * Runs after ksu_handle_umount(): path lookups of a marked process skip the
+ * module mounts, so marking first would leave them mounted.
+ */
+static void ksu_susfs_handle_setresuid(uid_t new_uid)
+{
+    if (!is_isolated_process(new_uid) &&
+        !(is_appuid(new_uid) && ksu_uid_should_umount(new_uid) && is_zygote(current_cred())))
+        return;
+
+    susfs_set_current_proc_umounted();
+
+#ifdef CONFIG_KSU_SUSFS_SUS_PATH
+    // Flag the sus_path_loop paths again, their inodes may have been dropped
+    if (static_branch_unlikely(&susfs_has_sus_path))
+        schedule_work(&susfs_extra_works);
+#endif
+}
+#endif
 
 int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
 {
@@ -48,14 +77,14 @@ int ksu_handle_setresuid(uid_t old_uid, uid_t new_uid)
         ksu_set_task_tracepoint_flag(current);
     } else {
         ksu_clear_task_tracepoint_flag_if_needed(current);
-#ifdef CONFIG_KSU_SUSFS_SUS_MAP
-        if ((current_uid().val % 100000) >= 10000)
-            susfs_set_current_proc_umounted();
-#endif
     }
 
     // Handle kernel umount
     ksu_handle_umount(old_uid, new_uid);
+
+#ifdef CONFIG_KSU_SUSFS
+    ksu_susfs_handle_setresuid(new_uid);
+#endif
 
     return 0;
 }

@@ -107,24 +107,15 @@ void susfs_set_batch_sid(void)
  * SUSFS_MAGIC. We do NOT patch kernel/reboot.c (KazeSU removed that source
  * hook); instead KazeSU's existing reboot-syscall kprobe recognises the susfs
  * magic and defers to this handler via task_work, so it runs in a sleepable
- * context with the caller's user memory mapped. The susfs rules and SIDs are
- * initialised lazily here, the first time the tool issues a command.
+ * context with the caller's user memory mapped.
  */
 int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 			  void __user **arg)
 {
-	static bool initialised;
-
 	(void)magic1;
 
 	if (magic2 != SUSFS_MAGIC || current_uid().val != 0)
 		return -EINVAL;
-
-	if (!initialised) {
-		susfs_init();
-		susfs_set_batch_sid();
-		initialised = true;
-	}
 
 	switch (cmd) {
 #ifdef CONFIG_KSU_SUSFS_SUS_PATH

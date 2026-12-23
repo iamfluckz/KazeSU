@@ -22,6 +22,10 @@ bool getenforce();
 
 void cache_sid(void);
 
+#ifdef CONFIG_KSU_SUSFS
+void susfs_set_batch_sid(void);
+#endif
+
 bool is_task_ksu_domain(const struct cred *cred);
 
 bool is_ksu_domain();

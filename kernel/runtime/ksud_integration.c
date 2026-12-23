@@ -167,6 +167,9 @@ void ksu_handle_execveat_ksud(const char *path, struct user_arg_ptr *argv)
             ksu_selinux_hide_handle_second_stage();
             apply_kernelsu_rules();
             cache_sid();
+#ifdef CONFIG_KSU_SUSFS
+            susfs_set_batch_sid();
+#endif
             setup_ksu_cred();
             // after apply_kernelsu_rules, so that selinux_hide has its sepolicy backup
             ksu_feature_apply_forced();
