@@ -194,15 +194,16 @@ Our commits were written with AI assistance (Claude), which each commit message 
 | `1528869b3` | SELinux policy: error paths and chained filename transitions | Rules could fail or leave the policy damaged when memory ran out |
 | `db55dbbec` | Reports failures, logs less, prints fewer raw kernel addresses | Failures were silent and each app start wrote log lines |
 | `f957f1407` | Remembers an APK only after a finished check | After a read error the real manager could be skipped until a restart |
+| `e39c722fb` | Prints no raw kernel addresses | The log showed where the kernel is in memory, which randomization is meant to hide |
 
 To check this table: `git log --oneline 3dbb958ac3a1..r0q-fixes`. It also shows the commits that only change this README.
 
 ### How it differs from the original
 
-- Only the fixes above. It adds no features and no SuSFS code. Our branch with SuSFS built into the kernel is `susfs-r0q-bridge`, which has the same five fixes.
+- Only the fixes above. It adds no features and no SuSFS code. Our branch with SuSFS built into the kernel is `susfs-r0q-bridge`, which has the same fixes.
 - It is based on v1.0.1, not on v1.0.2.
 
 ### Tested
 
-- This branch has not been compiled or run on a phone yet.
-- The same five fixes ran on a Galaxy S22 SM-S901E on 2026-12-31 as part of `susfs-r0q-bridge`, in kernel 20261230f.
+- On 2026-12-31 this branch had not been compiled or run on a phone.
+- The first five fixes ran on a Galaxy S22 SM-S901E on 2026-12-31 as part of `susfs-r0q-bridge`, in kernel 20261230f.
