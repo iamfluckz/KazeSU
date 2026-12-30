@@ -611,10 +611,10 @@ static long ksu_sys_fstat(const struct pt_regs *regs)
             if (!copy_to_user_nofault(st_size_ptr, &new_size, sizeof(long))) {
                 pr_info("added rc len");
             } else {
-                pr_err("add rc len failed: statbuf 0x%lx", (unsigned long)st_size_ptr);
+                pr_err("add rc len failed: cannot write statbuf\n");
             }
         } else {
-            pr_err("read statbuf 0x%lx failed", (unsigned long)st_size_ptr);
+            pr_err("add rc len failed: cannot read statbuf\n");
         }
     }
 

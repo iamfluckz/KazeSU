@@ -187,7 +187,7 @@ int ksu_patch_text(void *dst, void *src, size_t len, int flags)
 
     ret = stop_machine(ksu_patch_text_cb, &info, cpu_online_mask);
     if (ret)
-        pr_err("failed to patch kernel address 0x%lx: %d\n", (unsigned long)dst, ret);
+        pr_err("failed to patch kernel memory: %d\n", ret);
     return ret;
 }
 

@@ -133,7 +133,7 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
         ret = -ENOENT;
         goto out_unlock;
     }
-    pr_info("target: 0x%lx %pSb\n", (unsigned long)target, target);
+    pr_info("target: %pSb\n", target);
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 12, 0)
     if (!scalls_addr) {
@@ -290,8 +290,7 @@ int ksu_lsm_hook(struct ksu_lsm_hook *hook)
 
     head = (struct hlist_head *)heads_addr;
     struct hlist_head *head_end = (struct hlist_head *)(heads_addr + heads_size);
-    pr_info("heads_addr 0x%lx head_offset 0x%lx heads_size %ld hook_offset 0x%lx\n", (unsigned long)heads_addr,
-            hook->head_offset, heads_size, hook->hook_offset);
+    pr_info("head_offset 0x%lx heads_size %ld hook_offset 0x%lx\n", hook->head_offset, heads_size, hook->hook_offset);
 
     for (; head < head_end; head++) {
         hlist_for_each_entry (entry, head, list) {
