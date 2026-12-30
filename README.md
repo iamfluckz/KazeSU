@@ -18,6 +18,10 @@
 
 </div>
 
+> [!NOTE]
+> This is a fork for the Galaxy S22 SM-S901E only. The original project is [KazeSU/KazeSU](https://github.com/KazeSU/KazeSU).
+> Our changes are listed at the end, in [About this fork](#about-this-fork).
+
 ---
 
 <img align="right" src="docs/KazeSU-mini.png" width="180px" alt="KazeSU">
@@ -172,3 +176,46 @@ just bk   # ksud only
 - [susfs](https://gitlab.com/simonpunk/susfs4ksu): hiding patches and userspace modules.
 - [KernelPatch](https://github.com/bmax121/KernelPatch): KPM foundation.
 - ShirkNeko and the SukiSU Nova maintainers for the base this branch is rebased on.
+
+## About this fork
+
+This branch, `susfs-r0q-bridge`, is a fork of [KazeSU/KazeSU](https://github.com/KazeSU/KazeSU), based on its release **v1.0.1** (`3dbb958ac3a1`).
+It is made for the FFkz kernel of the Galaxy S22 SM-S901E, Linux 5.10, and is not a general release. For any other device use the original project.
+
+KazeSU is the work of its authors and of the projects it builds on; see the acknowledgements above. SuSFS is by [simonpunk](https://gitlab.com/simonpunk/susfs4ksu).
+Our commits were written with AI assistance (Claude), which each commit message states.
+
+### Our commits
+
+| Commit | What it changes | Why |
+|---|---|---|
+| `5f1da42ff` | Connects KazeSU to the SuSFS code in the kernel | KazeSU v1.0.1 has no kernel side for a built-in SuSFS |
+| `f2d804177` | Takes SuSFS commands through KazeSU's own reboot hook, shares the SELinux status page | `kernel/reboot.c` needs no patch |
+| `9c729cac9` | Calls the SuSFS functions at boot, app start, app install and after boot | Several SuSFS features were built in but never ran |
+| `8b3f5d639` | Checks the signature of dynamic managers | Ties a dynamic manager to its certificate |
+| `45ff292ee` | Remembers which APKs are not a manager | An app install no longer reads every installed APK again |
+| `311e749bb` | SELinux policy: error paths and chained filename transitions | Rules could fail or leave the policy damaged when memory ran out |
+| `ae228ffb2` | Reports failures, logs less, prints no raw kernel addresses | Failures were silent and each app start wrote log lines |
+| `19bff4a28` | Remembers an APK only after a finished check | After a read error the real manager could be skipped until a restart |
+
+To check this table: `git log --oneline 3dbb958ac3a1..susfs-r0q-bridge`. It also shows the commits that only change this README.
+
+### How it differs from the original
+
+- **SuSFS is built into the kernel.** KazeSU v1.0.2 brings it as a loadable module instead. Do not load that module on this kernel.
+- **It needs a kernel source that already has SuSFS v2.4.0** (`fs/susfs.c`, `include/linux/susfs.h` and its hooks). It does not build with SuSFS on a plain kernel. The FFkz kernel source is not public yet.
+- **It is not on v1.0.2 yet.** We looked through the changes since v1.0.1 and found no fix that this kernel needs now. The move is planned.
+- **Version number 35056, v1.0.2 has 35418.** KazeSU counts commits: 30000 + 996 + 4060 for v1.0.1. We keep the number of the release we are based on, our own commits are not counted.
+  The kernel build sets this number. Older FFkz kernels report 30000 instead.
+
+### Tested
+
+On a Galaxy S22 SM-S901E with a One UI based ROM:
+
+- Tested: the first seven commits are in the kernels we booted since 2026-12-24, as far as our notes show. The KazeSU manager v1.0.2 shows "Working".
+  The SuSFS features path, path loop, kstat, map, open redirect and log passed a test script on the kernel of 2026-12-24.
+- Kernel 20261230f, which has all commits in the table, ran on the phone on 2026-12-31. It reports version 35056.
+  The manager was recognised on the first boot, after reinstalling an app and after each of 3 restarts. An app without permission found no `su`.
+- `19bff4a28` is in that kernel. The read error it is for was not provoked on the phone, only simulated on a PC.
+- Not tested on the phone: root granted to an app through the manager, KazeSU modules and SuSFS mount hiding (no modules are installed), dynamic managers, and the error paths in `311e749bb`.
+- No other device was tested.
