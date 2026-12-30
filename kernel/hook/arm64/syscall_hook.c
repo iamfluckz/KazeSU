@@ -35,8 +35,7 @@ static int patch_syscall_table(int nr, syscall_fn_t fn)
     if (nr < 0 || nr >= __NR_syscalls)
         return -EINVAL;
 
-    pr_info("patch syscall %d, 0x%lx -> 0x%lx\n", nr, (unsigned long)READ_ONCE(ksu_syscall_table[nr]),
-            (unsigned long)fn);
+    pr_info("patch syscall %d\n", nr);
 
     if (ksu_patch_text(&ksu_syscall_table[nr], &fn, sizeof(fn), KSU_PATCH_TEXT_FLUSH_DCACHE)) {
         pr_err("patch syscall %d failed\n", nr);
@@ -124,10 +123,10 @@ static int __init ksu_find_ni_syscall_slots(int *out_slots, int max_slots)
 
     ni_syscall = (unsigned long)ksu_resolve_symbol_for_functable_hook("__arm64_sys_ni_syscall");
 
-    pr_info("sys_ni_syscall: 0x%lx\n", ni_syscall);
-
-    if (!ni_syscall)
+    if (!ni_syscall) {
+        pr_err("sys_ni_syscall not found\n");
         return 0;
+    }
 
     for (i = 0; i < __NR_syscalls && count < max_slots; i++) {
         if ((unsigned long)ksu_syscall_table[i] == ni_syscall) {
@@ -204,10 +203,11 @@ void __init ksu_syscall_hook_init(void)
     memset(syscall_hooks, 0, sizeof(syscall_hooks));
 
     ksu_syscall_table = (syscall_fn_t *)ksu_resolve_symbol_for_functable_hook("sys_call_table");
-    pr_info("sys_call_table=0x%lx", (unsigned long)ksu_syscall_table);
 
-    if (!ksu_syscall_table)
+    if (!ksu_syscall_table) {
+        pr_err("sys_call_table not found\n");
         return;
+    }
 
     // Find one ni_syscall slot for the dispatcher
     if (ksu_find_ni_syscall_slots(&ni_slot, 1) < 1) {
@@ -234,7 +234,7 @@ void __exit ksu_syscall_hook_exit(void)
         int nr = hooked_entries[i].nr;
         syscall_fn_t orig = hooked_entries[i].orig;
 
-        pr_info("restore syscall %d to 0x%lx\n", nr, (unsigned long)orig);
+        pr_info("restore syscall %d\n", nr);
         if (ksu_patch_text(&ksu_syscall_table[nr], &orig, sizeof(orig), KSU_PATCH_TEXT_FLUSH_DCACHE)) {
             pr_err("restore syscall %d failed\n", nr);
         }

@@ -40,8 +40,7 @@ static int patch_syscall_table(int nr, sys_call_ptr_t fn)
     if (nr < 0 || nr >= __NR_syscalls)
         return -EINVAL;
 
-    pr_info("patch syscall %d, 0x%lx -> 0x%lx\n", nr, (unsigned long)READ_ONCE(ksu_syscall_table[nr]),
-            (unsigned long)fn);
+    pr_info("patch syscall %d\n", nr);
 
     if (ksu_patch_text(&ksu_syscall_table[nr], &fn, sizeof(fn), KSU_PATCH_TEXT_FLUSH_DCACHE)) {
         pr_err("patch syscall %d failed\n", nr);
@@ -129,10 +128,10 @@ static int ksu_find_ni_syscall_slots(int *out_slots, int max_slots)
 
     ni_syscall = (unsigned long)ksu_resolve_symbol_for_functable_hook("__x64_sys_ni_syscall");
 
-    pr_info("sys_ni_syscall: 0x%lx\n", ni_syscall);
-
-    if (!ni_syscall)
+    if (!ni_syscall) {
+        pr_err("sys_ni_syscall not found\n");
         return 0;
+    }
 
     for (i = 0; i < __NR_syscalls && count < max_slots; i++) {
         if ((unsigned long)ksu_syscall_table[i] == ni_syscall) {
@@ -268,8 +267,9 @@ static void __nocfi my_do_syscall_64(struct pt_regs *regs, int nr)
 static void patch_abs_jump(const char *sym, void **patch_addr, void *target, char backup[14])
 {
     *patch_addr = (void *)find_kernel_symbol_exact(sym);
-    pr_info("%s=0x%lx\n", sym, (unsigned long)*patch_addr);
-    if (*patch_addr) {
+    if (!*patch_addr) {
+        pr_warn("%s not found\n", sym);
+    } else {
         pr_info("patching %s\n", sym);
         // skip endbr64
         static const char endbr64_insn[] = {
@@ -306,10 +306,11 @@ void __init __nocfi ksu_syscall_hook_init(void)
     memset(syscall_hooks, 0, sizeof(syscall_hooks));
 
     ksu_syscall_table = (sys_call_ptr_t *)ksu_resolve_symbol_for_functable_hook("sys_call_table");
-    pr_info("sys_call_table=0x%lx\n", (unsigned long)ksu_syscall_table);
 
-    if (!ksu_syscall_table)
+    if (!ksu_syscall_table) {
+        pr_err("sys_call_table not found\n");
         return;
+    }
 
 #ifdef CONFIG_KSU_X86_PATCH_SYSCALL_DISPATCHER
     patch_abs_jump("x64_sys_call", &x64_sys_call_patch_addr, my_x64_sys_call, x64_sys_call_patch_orig_insn);
@@ -319,10 +320,10 @@ void __init __nocfi ksu_syscall_hook_init(void)
     if (LINUX_VERSION_CODE < KERNEL_VERSION(5, 16, 0) || !x64_sys_call_patch_addr) {
         syscall_enter_from_user_mode_fn = find_kernel_symbol_exact("syscall_enter_from_user_mode");
         syscall_exit_to_user_mode_fn = find_kernel_symbol_exact("syscall_exit_to_user_mode");
-        pr_info("syscall_enter_from_user_mode: 0x%lx, syscall_exit_to_user_mode: 0x%lx\n",
-                (unsigned long)syscall_enter_from_user_mode_fn, (unsigned long)syscall_exit_to_user_mode_fn);
         if (syscall_enter_from_user_mode_fn && syscall_exit_to_user_mode_fn) {
             patch_abs_jump("do_syscall_64", &do_syscall_64_patch_addr, my_do_syscall_64, do_syscall_64_orig_insn);
+        } else {
+            pr_warn("syscall_enter_from_user_mode or syscall_exit_to_user_mode not found\n");
         }
     }
 #endif
@@ -374,7 +375,7 @@ void __exit ksu_syscall_hook_exit(void)
         int nr = hooked_entries[i].nr;
         sys_call_ptr_t orig = hooked_entries[i].orig;
 
-        pr_info("restore syscall %d to 0x%lx\n", nr, (unsigned long)orig);
+        pr_info("restore syscall %d\n", nr);
         if (ksu_patch_text(&ksu_syscall_table[nr], &orig, sizeof(orig), KSU_PATCH_TEXT_FLUSH_DCACHE)) {
             pr_err("restore syscall %d failed\n", nr);
         }

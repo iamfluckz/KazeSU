@@ -453,7 +453,7 @@ static int ksu_patch_open(struct file_operations *ops, ksu_proc_open_fn newfn, k
     int ret;
 
     *orig_out = *slot;
-    pr_info("mount_hide: %s.open: 0x%lx [%pSb]\n", name, (unsigned long)*slot, *slot);
+    pr_info("mount_hide: %s.open: %pSb\n", name, *slot);
     ret = ksu_patch_text(slot, &nf, sizeof(nf), KSU_PATCH_TEXT_FLUSH_DCACHE);
     if (ret) {
         pr_err("mount_hide: patch_text %s.open err: %d\n", name, ret);
