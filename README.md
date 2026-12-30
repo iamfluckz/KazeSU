@@ -18,6 +18,10 @@
 
 </div>
 
+> [!NOTE]
+> This is a fork for the Galaxy S22 SM-S901E only. The original project is [KazeSU/KazeSU](https://github.com/KazeSU/KazeSU).
+> Our changes are listed at the end, in [About this fork](#about-this-fork).
+
 ---
 
 <img align="right" src="docs/KazeSU-mini.png" width="180px" alt="KazeSU">
@@ -172,3 +176,33 @@ just bk   # ksud only
 - [susfs](https://gitlab.com/simonpunk/susfs4ksu): hiding patches and userspace modules.
 - [KernelPatch](https://github.com/bmax121/KernelPatch): KPM foundation.
 - ShirkNeko and the SukiSU Nova maintainers for the base this branch is rebased on.
+
+## About this fork
+
+This branch, `r0q-fixes`, is a fork of [KazeSU/KazeSU](https://github.com/KazeSU/KazeSU), based on its release **v1.0.1** (`3dbb958ac3a1`).
+It is made for the FFkz kernels of the Galaxy S22 SM-S901E that do not have SuSFS, and is not a general release. For any other device use the original project.
+
+KazeSU is the work of its authors and of the projects it builds on; see the acknowledgements above.
+Our commits were written with AI assistance (Claude), which each commit message states.
+
+### Our commits
+
+| Commit | What it changes | Why |
+|---|---|---|
+| `8f69cfbff` | Checks the signature of dynamic managers | Ties a dynamic manager to its certificate |
+| `b92f23830` | Remembers which APKs are not a manager | An app install no longer reads every installed APK again |
+| `1528869b3` | SELinux policy: error paths and chained filename transitions | Rules could fail or leave the policy damaged when memory ran out |
+| `db55dbbec` | Reports failures, logs less, prints fewer raw kernel addresses | Failures were silent and each app start wrote log lines |
+| `f957f1407` | Remembers an APK only after a finished check | After a read error the real manager could be skipped until a restart |
+
+To check this table: `git log --oneline 3dbb958ac3a1..r0q-fixes`. It also shows the commits that only change this README.
+
+### How it differs from the original
+
+- Only the fixes above. It adds no features and no SuSFS code. Our branch with SuSFS built into the kernel is `susfs-r0q-bridge`, which has the same five fixes.
+- It is based on v1.0.1, not on v1.0.2.
+
+### Tested
+
+- This branch has not been compiled or run on a phone yet.
+- The same five fixes ran on a Galaxy S22 SM-S901E on 2026-12-31 as part of `susfs-r0q-bridge`, in kernel 20261230f.
