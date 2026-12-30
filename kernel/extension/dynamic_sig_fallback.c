@@ -19,8 +19,8 @@
  * bookkeeping.
  *
  * It remembers which APKs are not signed by us, so an app install does not
- * read every installed APK again. Only that verdict is kept, a manager is
- * verified on every scan.
+ * read every installed APK again. Only that verdict is kept, and only from a
+ * check that was finished. A manager is verified on every scan.
  *
  * Security note: the s_magic pinning below is load-bearing, not an
  * optimisation. Without it an attacker able to bind-mount a filesystem
@@ -245,7 +245,7 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
             char candidate_path[DATA_PATH_LEN] = {};
             char pkg[KSU_MAX_PACKAGE_NAME];
             struct fb_foreign id;
-            bool has_pkg, has_id, opened;
+            bool has_pkg, has_id, checked;
             struct fb_dir_ctx ctx = {
                 .ctx.actor = fb_actor,
                 .path_list = &data_path_list,
@@ -292,8 +292,8 @@ static bool fb_crown_by_signature(struct list_head *uid_data)
             if (has_id && fb_is_foreign(&id))
                 goto skip_iterate;
 
-            if (!ksu_check_manager_apk(candidate_path, &opened)) {
-                if (has_id && opened)
+            if (!ksu_check_manager_apk(candidate_path, &checked)) {
+                if (has_id && checked)
                     fb_add_foreign(&id);
                 goto skip_iterate;
             }

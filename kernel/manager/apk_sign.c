@@ -96,8 +96,9 @@ static bool read_length_prefixed_end(struct file *fp, loff_t *pos, loff_t contai
     return true;
 }
 
+/* *checked is set once the certificate was compared, not when a read or an allocation failed. */
 static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, unsigned expected_size,
-                        const char *expected_sha256)
+                        const char *expected_sha256, bool *checked)
 {
     loff_t signers_end, signer_end, signed_data_end, digests_end, certificates_end;
     u32 certificate_size;
@@ -119,6 +120,7 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, unsigned
 
     if (certificate_size != expected_size) {
         pr_debug("cert size mismatch: %u, expected: %u\n", certificate_size, expected_size);
+        *checked = true;
         return false;
     }
 
@@ -156,10 +158,11 @@ static bool check_block(struct file *fp, loff_t *pos, loff_t block_end, unsigned
 
     bin2hex(hash_str, digest, SHA256_DIGEST_SIZE);
     pr_info("sha256: %s, expected: %s\n", hash_str, expected_sha256);
+    *checked = true;
     return strcmp(expected_sha256, hash_str) == 0;
 }
 
-static bool check_v2_signature(char *path, unsigned expected_size, const char *expected_sha256, bool *opened)
+static bool check_v2_signature(char *path, unsigned expected_size, const char *expected_sha256, bool *checked)
 {
     unsigned char buffer[0x10] = { 0 };
     u32 cd_offset, cd_size;
@@ -169,6 +172,8 @@ static bool check_v2_signature(char *path, unsigned expected_size, const char *e
     loff_t pos, pairs_end, file_size, eocd_offset;
 
     bool v2_signing_valid = false;
+    bool cert_checked = false;
+    bool verdict = false;
     int v2_signing_blocks = 0;
 
     int i;
@@ -177,8 +182,6 @@ static bool check_v2_signature(char *path, unsigned expected_size, const char *e
         pr_err("open %s error.\n", path);
         return false;
     }
-    if (opened)
-        *opened = true;
 
     file_size = generic_file_llseek(fp, 0, SEEK_END);
     if (file_size < 0)
@@ -234,8 +237,10 @@ static bool check_v2_signature(char *path, unsigned expected_size, const char *e
         goto clean;
     if (!read_exact(fp, buffer, sizeof(buffer), &pos, cd_offset))
         goto clean;
-    if (memcmp((char *)buffer, "APK Sig Block 42", sizeof(buffer)))
+    if (memcmp((char *)buffer, "APK Sig Block 42", sizeof(buffer))) {
+        verdict = true;
         goto clean;
+    }
 
     if (size_of_block < 0x18 || size_of_block > INT_MAX - 0x8 || size_of_block > (u64)cd_offset - 0x8)
         goto clean;
@@ -265,17 +270,19 @@ static bool check_v2_signature(char *path, unsigned expected_size, const char *e
 
         if (id == 0x7109871au) {
             v2_signing_blocks++;
-            v2_signing_valid = check_block(fp, &pos, pair_end, expected_size, expected_sha256);
+            v2_signing_valid = check_block(fp, &pos, pair_end, expected_size, expected_sha256, &cert_checked);
         } else if (id != 0x42726577u) { // APK verity padding
             // https://cs.android.com/android/platform/superproject/+/android-latest-release:tools/apksig/src/main/java/com/android/apksig/internal/apk/ApkSigningBlockUtils.java;l=102;drc=ebe4dfd4fd6550c949a6c7c2427484bf5e96500b
 #ifdef CONFIG_KSU_DEBUG
             pr_info("Unexpected signature block id: 0x%08x\n", id);
 #endif
+            verdict = true;
             goto invalid;
         }
         pos = pair_end;
     }
 
+    verdict = cert_checked || v2_signing_blocks != 1;
     if (v2_signing_blocks != 1) {
 #ifdef CONFIG_KSU_DEBUG
         pr_err("Unexpected v2 signature count: %d\n", v2_signing_blocks);
@@ -289,6 +296,8 @@ invalid:
     v2_signing_valid = false;
 clean:
     filp_close(fp, 0);
+    if (checked)
+        *checked = verdict;
 
     return v2_signing_valid;
 }
@@ -347,10 +356,10 @@ bool is_manager_apk(char *path)
     return check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH, NULL);
 }
 
-bool ksu_check_manager_apk(char *path, bool *opened)
+bool ksu_check_manager_apk(char *path, bool *checked)
 {
-    *opened = false;
-    return check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH, opened);
+    *checked = false;
+    return check_v2_signature(path, EXPECTED_SIZE, EXPECTED_HASH, checked);
 }
 
 bool ksu_check_apk_signature(char *path, unsigned int size, const char *hash)
