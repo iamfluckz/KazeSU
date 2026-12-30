@@ -195,8 +195,9 @@ Our commits were written with AI assistance (Claude), which each commit message 
 | `8b3f5d639` | Checks the signature of dynamic managers | Ties a dynamic manager to its certificate |
 | `45ff292ee` | Remembers which APKs are not a manager | An app install no longer reads every installed APK again |
 | `311e749bb` | SELinux policy: error paths and chained filename transitions | Rules could fail or leave the policy damaged when memory ran out |
-| `ae228ffb2` | Reports failures, logs less, prints no raw kernel addresses | Failures were silent and each app start wrote log lines |
+| `ae228ffb2` | Reports failures, logs less, prints fewer raw kernel addresses | Failures were silent and each app start wrote log lines |
 | `19bff4a28` | Remembers an APK only after a finished check | After a read error the real manager could be skipped until a restart |
+| `8a62eaf2d` | Prints no raw kernel addresses | The log showed where the kernel is in memory, which randomization is meant to hide |
 
 To check this table: `git log --oneline 3dbb958ac3a1..susfs-r0q-bridge`. It also shows the commits that only change this README.
 
@@ -214,8 +215,9 @@ On a Galaxy S22 SM-S901E with a One UI based ROM:
 
 - Tested: the first seven commits are in the kernels we booted since 2026-12-24, as far as our notes show. The KazeSU manager v1.0.2 shows "Working".
   The SuSFS features path, path loop, kstat, map, open redirect and log passed a test script on the kernel of 2026-12-24.
-- Kernel 20261230f, which has all commits in the table, ran on the phone on 2026-12-31. It reports version 35056.
+- Kernel 20261230f, which has the commits up to `19bff4a28`, ran on the phone on 2026-12-31. It reports version 35056.
   The manager was recognised on the first boot, after reinstalling an app and after each of 3 restarts. An app without permission found no `su`.
 - `19bff4a28` is in that kernel. The read error it is for was not provoked on the phone, only simulated on a PC.
 - Not tested on the phone: root granted to an app through the manager, KazeSU modules and SuSFS mount hiding (no modules are installed), dynamic managers, and the error paths in `311e749bb`.
+- `8a62eaf2d` is newer than that kernel and had not run on the phone on 2026-12-31.
 - No other device was tested.
