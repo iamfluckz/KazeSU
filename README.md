@@ -219,5 +219,8 @@ On a Galaxy S22 SM-S901E with a One UI based ROM:
   The manager was recognised on the first boot, after reinstalling an app and after each of 3 restarts. An app without permission found no `su`.
 - `19bff4a28` is in that kernel. The read error it is for was not provoked on the phone, only simulated on a PC.
 - Not tested on the phone: root granted to an app through the manager, KazeSU modules and SuSFS mount hiding (no modules are installed), dynamic managers, and the error paths in `311e749bb`.
-- `8a62eaf2d` is newer than that kernel and had not run on the phone on 2026-12-31.
+- Kernels 20261231b and 20261231d, both built with `0c36f8727` and so with `8a62eaf2d`, ran on the phone on 2026-12-31: first boot and 3 restarts each, SELinux enforcing, version 35056.
+  Root works. The manager was recognised on the first boot and after the restarts. An app without permission found no `su`.
+  The log had no kernel fault and no raw kernel address in the KernelSU lines. It starts about 8 seconds after boot, so the earlier lines were not checked on the phone.
+  The SuSFS features were not tested again on these two kernels.
 - No other device was tested.
