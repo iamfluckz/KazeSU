@@ -205,5 +205,7 @@ To check this table: `git log --oneline 3dbb958ac3a1..r0q-fixes`. It also shows 
 
 ### Tested
 
-- On 2026-12-31 this branch had not been compiled or run on a phone.
+- This branch has not run on a phone (as of 2026-12-31).
+- Compiled up to `e39c722fb` in the FFkz kernel without SuSFS (Linux 5.10, clang r416183b): no compiler warnings.
+- That kernel boots in QEMU, reports version 35056 and prints no raw kernel addresses in the KernelSU log lines. Root, the manager and hiding were not tested there.
 - The first five fixes ran on a Galaxy S22 SM-S901E on 2026-12-31 as part of `susfs-r0q-bridge`, in kernel 20261230f.
