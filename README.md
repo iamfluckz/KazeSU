@@ -205,7 +205,10 @@ To check this table: `git log --oneline 3dbb958ac3a1..r0q-fixes`. It also shows 
 
 ### Tested
 
-- This branch has not run on a phone (as of 2026-12-31).
+- Kernel 20261231c, built with `6c00bab83`, ran on a Galaxy S22 SM-S901E on 2026-12-31: first boot and 3 restarts, SELinux enforcing, version 35056.
+  Root works. The manager was recognised on the first boot, after the restarts and after it was reinstalled, and shows "Working". An app without permission found no `su`.
+  The log had no kernel fault and no raw kernel address in the KernelSU lines. It starts about 7 seconds after boot, so the earlier lines were checked in QEMU only.
+- Not tested on the phone: taking root away from an app and granting it again, installing other apps, KazeSU modules.
 - Compiled up to `e39c722fb` in the FFkz kernel without SuSFS (Linux 5.10, clang r416183b): no compiler warnings.
-- That kernel boots in QEMU, reports version 35056 and prints no raw kernel addresses in the KernelSU log lines. Root, the manager and hiding were not tested there.
+- That kernel boots in QEMU, reports version 35056 and prints no raw kernel addresses in the KernelSU log lines. Root and the manager were not tested there.
 - The first five fixes ran on a Galaxy S22 SM-S901E on 2026-12-31 as part of `susfs-r0q-bridge`, in kernel 20261230f.
